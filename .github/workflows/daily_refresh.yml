@@ -1,0 +1,46 @@
+name: Daily Data Refresh
+
+on:
+  schedule:
+    # 10:00 PM UTC = 8:00 AM AEST (UTC+10)
+    - cron: "0 22 * * 1-5"
+  workflow_dispatch:  # allow manual trigger
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Validate data fetch
+        run: |
+          python - <<'EOF'
+          import yfinance as yf
+          from datetime import datetime, timedelta
+
+          tickers = ["BHP.AX", "CBA.AX", "CSL.AX", "NAB.AX", "WBC.AX"]
+          end   = datetime.today()
+          start = end - timedelta(days=7)
+
+          print(f"Refresh run: {datetime.now().strftime('%Y-%m-%d %H:%M UTC')}")
+          for t in tickers:
+              df = yf.download(t, start=start.strftime("%Y-%m-%d"),
+                               end=end.strftime("%Y-%m-%d"), progress=False)
+              status = "OK" if not df.empty else "NO DATA"
+              print(f"  {t:10s} -> {status}  (rows: {len(df)})")
+          print("Done.")
+          EOF
+
+      - name: Notify success
+        if: success()
+        run: echo "Daily refresh completed successfully at $(date -u)"
